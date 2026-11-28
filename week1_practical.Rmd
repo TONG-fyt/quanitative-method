@@ -1,0 +1,88 @@
+---
+title: "Untitled"
+author: "yutong"
+date: "2026-11-21"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r cars}
+summary(cars)
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r pressure, echo=FALSE}
+plot(pressure)
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
+
+## 开始
+### Task1-读取数据
+Two things important in this part
+
+### Null 
+1.missing values--缺失值na--SUPP,NE,LOWCOV--DfE组织设置的缺失值缺失原因
+
+SUPP-Suppressed,because the number of pupils is too small to publish safely由于学生人数太少，无法安全发表，因此被压制
+NP--Not published 未发布
+NE-- No entries 无条目
+LOWCOV-- Low coverage学生人数太少，无法获得可靠的数据
+NEW 学校成立时间太短，还没有取得成果
+2.delete rows with no URN
+```{r}
+library(tidyverse)
+library(here)
+
+base_path <- here("data", "Performancetables_130242", "2022-2023")
+
+na_all <- c("", "NA", "SUPP", "NP", "NE", "SP", "SN", "LOWCOV", "NEW", "SUPPMAT")
+
+ks4 <- read_csv(file.path(base_path, "england_ks4final.csv"),
+                na = na_all, show_col_types = FALSE) |>
+  mutate(URN = as.character(URN)) |>
+  filter(!is.na(URN)) |>
+  select(URN, ATT8SCR, P8MEA, TOTPUPS, TPUP, PTFSM6CLA1A, PTPRIORLO) |>
+  mutate(across(-URN, ~ parse_number(as.character(.x))))
+
+absence <- read_csv(file.path(base_path, "england_abs.csv"),
+                    na = na_all, show_col_types = FALSE) |>
+  mutate(URN = as.character(URN)) |>
+  filter(!is.na(URN)) |>
+  distinct(URN, .keep_all = TRUE) |>
+  select(URN, PERCTOT) |>
+  mutate(PERCTOT = parse_number(as.character(PERCTOT)))
+
+school_info <- read_csv(file.path(base_path, "england_school_information.csv"),
+                        na = na_all, show_col_types = FALSE) |>
+  mutate(URN = as.character(URN)) |>
+  select(URN, SCHNAME, LANAME, MINORGROUP, OFSTEDRATING,
+         ADMPOL, RELCHAR, GENDER)
+
+schools <- ks4 |>
+  left_join(school_info, by = "URN") |>
+  left_join(absence, by = "URN")
+
+nrow(schools)
+```
+Fisrt look:what have you GOT:find out how big the data is,what the columns are called,and what types your software thinks they are.
+```{r}
+dim(schools)
+```
+
+
+```{r}
+glimpse(schools)
+```
