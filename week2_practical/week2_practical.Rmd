@@ -1,0 +1,227 @@
+---
+title: "识别和绘制概率分布图"
+author: "yutong"
+date: "2026-11-28"
+output: html_document
+---
+
+##Task1--import the packages
+```{r}
+library(tidyverse) # tidyverse is a collection of packages for data manipulation and visualisation
+library(here) # here is a library for working with file paths
+```
+##Task2-- Read the data in
+```{r}
+# Read CSV file, handling common missing value entries
+na_vals <- c("", "NA", "SUPP", "NP", "NE", "SP", "SN", "SUPPMAT")
+df_ks4 <- read_csv(here( "data", "Performancetables_130242", "2022-2023", "england_ks4final.csv"),
+                   na = na_vals, show_col_types = FALSE)
+```
+```{r}
+info_cols <- c("RECTYPE", "LEA", "SCHNAME", "TOTPUPS")
+ebaccs_cols <- c("EBACCAPS", "EBACCAPS_LO", "EBACCAPS_MID", "EBACCAPS_HI")
+
+df <- df_ks4 |> select(all_of(c(info_cols, ebaccs_cols)))
+
+head(df)
+```
+检查数据类型和哪些行实际属于数据
+```{r}
+glimpse(df)
+df <- df |>
+  mutate(across(all_of(ebaccs_cols), ~ parse_number(as.character(.x))),
+         TOTPUPS = replace_na(parse_number(as.character(TOTPUPS)), 0))
+```
+```{r}
+# record types 4, 5 and 7 are aggregated local authority / national rows,
+# not individual schools - keep 1 (mainstream) and 2 (special) only
+df <- df |> filter(RECTYPE %in% c(1, 2))
+
+dim(df)
+```
+##Task3--Plot the distribution
+```{r}
+ggplot(df, aes(x = EBACCAPS)) +
+  geom_histogram(bins = 10, fill = "#abc766", colour = "black") +
+  labs(title = "EBacc distribution", x = "EBacc score", y = "Number of schools") +
+  xlim(0, 9) + # the EBacc has a maximum score of 9
+  theme_minimal()
+```
+缩短直方图区间，查看数据分布情况
+```{r}
+library(ggplot2)
+
+ggplot(df, aes(x = EBACCAPS)) +
+  geom_histogram(
+    bins = 40,
+    fill = "#abc766",
+    colour = "black",
+    na.rm = TRUE
+  ) +
+  coord_cartesian(xlim = c(0, 9)) +
+  labs(
+    title = "EBacc distribution",
+    x = "EBacc score",
+    y = "Number of schools"
+  )
+```
+##Task4-- Check for normality 正态性
+```{r}
+# first let's get the mean and standard deviation
+mu  <- mean(df$EBACCAPS, na.rm = TRUE)
+std <- sd(df$EBACCAPS, na.rm = TRUE)
+
+# the Probability Density Function (PDF), evaluated over the score range
+x <- seq(0, 9, length.out = 100)
+pdf_df <- tibble(x = x, density = dnorm(x, mu, std))
+
+ggplot(df, aes(x = EBACCAPS)) +
+  geom_histogram(aes(y = after_stat(density)), bins = 40,
+                 fill = "#abc766", colour = "black") +
+  geom_line(data = pdf_df, aes(x = x, y = density),
+            colour = "#e16fca", linewidth = 1, inherit.aes = FALSE) +
+  labs(title = sprintf("Fit results: mu = %.2f,  sigma = %.2f", mu, std),
+       x = "EBacc score", y = "Density") +
+  xlim(0, 9) +
+  theme_minimal()
+```
+Q-Q plot
+```{r}
+# Drop missing values
+data <- na.omit(df$EBACCAPS)
+n <- length(data)
+
+# normalise the data
+data <- (data - mean(data)) / sd(data)
+
+# Sort the sample data
+sample_quantiles <- sort(data)
+
+# Compute plotting positions (probabilities)
+p <- (seq_len(n) - 0.5) / n
+
+# Compute theoretical quantiles from standard normal
+theoretical_quantiles <- qnorm(p)
+
+# Plot
+tibble(theoretical_quantiles, sample_quantiles) |>
+  ggplot(aes(x = theoretical_quantiles, y = sample_quantiles)) +
+  geom_point(alpha = 0.5, colour = "#abc766") +
+  geom_abline(slope = 1, intercept = 0, colour = "black", linetype = "dashed") +
+  labs(title = "Q-Q plot for EBacc scores",
+       x = "Theoretical quantiles (Normal)", y = "Sample quantiles") +
+  theme_minimal()
+```
+##Task5-- Explain the skew
+```{r}
+# note the different bin counts for each group, so the histograms look nice
+mainstream_h <- df_ks4 |> filter(RECTYPE == 1) |> drop_na(EBACCAPS)
+special_h    <- df_ks4 |> filter(RECTYPE == 2) |> drop_na(EBACCAPS)
+
+ggplot() +
+  geom_histogram(data = mainstream_h, aes(x = EBACCAPS, fill = "Mainstream"),
+                 bins = 40, alpha = 0.7, colour = "black") +
+  geom_histogram(data = special_h, aes(x = EBACCAPS, fill = "Special"),
+                 bins = 20, alpha = 0.7, colour = "black") +
+  scale_fill_manual(values = c("Mainstream" = "#abc766", "Special" = "#66c2ab"),
+                     name = NULL) +
+  labs(title = "EBacc distribution by school type",
+       x = "EBacc score", y = "Number of schools") +
+  xlim(0, 9) +
+  theme_minimal()
+```
+按学校类型拆分数据
+```{r}
+# 去掉缺失值
+data <- df1$EBACCAPS
+data <- data[!is.na(data)]
+n <- length(data)
+
+# 标准化：与原代码 np.std() 的默认计算一致
+data_mean <- mean(data)
+data_sd <- sqrt(mean((data - data_mean)^2))
+data <- (data - data_mean) / data_sd
+
+# 将样本数据从小到大排序
+sample_quantiles <- sort(data)
+
+# 计算各个点对应的概率
+p <- (seq_len(n) - 0.5) / n
+
+# 计算标准正态分布的理论分位数
+theoretical_quantiles <- qnorm(p)
+
+# 绘制 Q-Q 图
+plot(
+  theoretical_quantiles,
+  sample_quantiles,
+  pch = 16,
+  col = adjustcolor("#abc766", alpha.f = 0.5),
+  main = "Mainstream schools: Q-Q plot for EBacc scores",
+  xlab = "Theoretical quantiles (Normal)",
+  ylab = "Sample quantiles"
+)
+
+# 添加 y = x 参考线
+abline(a = 0, b = 1, col = "black")
+```
+特殊学校的QQ图
+```{r}
+# 去掉缺失值
+data <- df2$EBACCAPS
+data <- data[!is.na(data)]
+n <- length(data)
+
+# 标准化
+data_mean <- mean(data)
+data_sd <- sqrt(mean((data - data_mean)^2))
+data <- (data - data_mean) / data_sd
+
+# 将样本数据从小到大排序
+sample_quantiles <- sort(data)
+
+# 计算各个点对应的概率
+p <- (seq_len(n) - 0.5) / n
+
+# 计算标准正态分布的理论分位数
+theoretical_quantiles <- qnorm(p)
+
+# 绘制 Q-Q 图
+plot(
+  theoretical_quantiles,
+  sample_quantiles,
+  pch = 16,
+  col = adjustcolor("#abc766", alpha.f = 0.5),
+  main = "Special schools: Q-Q plot for EBacc scores",
+  xlab = "Theoretical quantiles (Normal)",
+  ylab = "Sample quantiles"
+)
+
+# 添加 y = x 虚线参考线
+abline(a = 0, b = 1, col = "black", lty = 2)
+```
+##Task6 -- 使用z分数进行标准化
+```{r}
+mu1  <- mean(df1$EBACCAPS, na.rm = TRUE)
+std1 <- sd(df1$EBACCAPS, na.rm = TRUE)
+
+df1 <- df1 |>
+  mutate(EBACCAPS_z = (EBACCAPS - mu1) / std1)
+
+df1 |>
+  select(SCHNAME, EBACCAPS, EBACCAPS_z) |>
+  drop_na() |>
+  arrange(desc(EBACCAPS_z)) |>
+  head(10)
+```
+这是以标准差计算，高于平均水平最远的十所主流学校。 z = 0 表示得分正好等于平均水平的学校； z = 1 表示得分比平均水平高出一个标准差的学校。
+```{r}
+library(tidyverse)
+
+df1 |>
+  select(SCHNAME, EBACCAPS, EBACCAPS_z) |>
+  drop_na() |>
+  arrange(EBACCAPS_z) |>
+  slice_head(n = 10)
+```
+
