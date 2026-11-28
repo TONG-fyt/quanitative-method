@@ -224,4 +224,35 @@ df1 |>
   arrange(EBACCAPS_z) |>
   slice_head(n = 10)
 ```
+```{r}
+ggplot(df1, aes(x = EBACCAPS_z)) +
+  geom_histogram(bins = 40, fill = "#abc766", colour = "black") +
+  geom_vline(xintercept = 0, colour = "black", linetype = "dashed") +
+  labs(title = "Standardised EBacc scores (z-scores), mainstream schools",
+       x = "z-score", y = "Number of schools") +
+  theme_minimal()
+```
+任何包含 |𝑧| >2 的值都表示与平均值异常偏离。
+```{r}
+sum(abs(df1$EBACCAPS_z) > 2, na.rm = TRUE)
+```
+##Task7--根据正态分布统计概率
+“我们预期有多少比例的学校得分会高于 6.0？”
+```{r}
+cat(sprintf("Mainstream schools:  mu = %.2f, std = %.2f\n", mu1, std1))
+```
+```{r}
+threshold <- 6.0
 
+p_above <- pnorm(threshold, mu1, std1, lower.tail = FALSE)
+cat(sprintf("Normal model:  P(EBacc > %.1f) = %.3f\n", threshold, p_above))
+```
+```{r}
+# how does that compare to what's actually in the data? na.rm = TRUE would
+# drop missing rows from the denominator entirely; replace_na(..., FALSE)
+# instead counts them as "not above threshold", matching pandas' behaviour
+# (NaN > x is False, not NaN), so the two languages agree.
+empirical <- mean(replace_na(df1$EBACCAPS > threshold, FALSE))
+cat(sprintf("Raw sample: proportion of mainstream schools actually above %.1f = %.3f\n",
+            threshold, empirical))
+```
